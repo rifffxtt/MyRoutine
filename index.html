@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#121212">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    
+    <title>MyRoutine</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg: #121212; --surf: #1e1e1e; --surf-h: #2c2c2c;
+            --prim: #5c7cfa; --prim-h: #4c6ef5;
+            --text: #ffffff; --text-m: #a0a0a0; --bord: #333333;
+            --dang: #fa5252; --warn: #fcc419; --succ: #0f9d58;
+        }
+        [data-theme="light"] {
+            --bg: #f8f9fa; --surf: #ffffff; --surf-h: #f1f3f5;
+            --text: #212529; --text-m: #868e96; --bord: #dee2e6;
+        }
+
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; transition: 0.3s; }
+
+        #loginScreen { position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-card { background: var(--surf); padding: 35px; border-radius: 20px; border: 1px solid var(--bord); width: 100%; max-width: 380px; text-align: center; }
+        
+        #mainApp { display: none; width: 100%; max-width: 1100px; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .top-nav { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; margin-bottom: 10px; }
+        .dashboard { display: grid; grid-template-columns: 320px 1fr; gap: 20px; height: calc(100vh - 100px); }
+        .panel { background-color: var(--surf); border-radius: 16px; padding: 20px; border: 1px solid var(--bord); overflow-y: auto; position: relative; }
+
+        input, select, textarea, button { font-family: 'Inter', sans-serif; padding: 12px; border: 1px solid var(--bord); border-radius: 10px; font-size: 14px; outline: none; background: var(--bg); color: var(--text); width: 100%; margin-bottom: 12px; box-sizing: border-box; }
+        button { background: var(--prim); font-weight: 600; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; gap: 8px; color: white; }
+        .btn-ghost { background: transparent; border: 1px solid var(--bord); color: var(--text-m); width: auto; font-size: 11px; padding: 6px 12px; }
+
+        .routine-card { background: var(--bg); padding: 15px; border-radius: 12px; margin-bottom: 12px; border-left: 5px solid var(--warn); }
+        .note-item { background: var(--bg); padding: 15px; border-radius: 12px; margin-bottom: 15px; border: 1px solid var(--bord); position: relative; }
+        .delete-ico { position: absolute; top: 10px; right: 10px; cursor: pointer; color: var(--text-m); font-size: 18px; }
+
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: flex-start; padding-top: 30px; overflow-y: auto; }
+        .modal-content { background: var(--surf); padding: 25px; border-radius: 20px; width: 90%; max-width: 500px; border: 1px solid var(--bord); margin-bottom: 50px; }
+
+        .day-container { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 15px; }
+        .day-container input[type="checkbox"] { display: none; }
+        .day-btn { flex: 1; min-width: 45px; background: var(--bg); border: 1px solid var(--bord); padding: 10px 0; border-radius: 8px; text-align: center; font-size: 11px; cursor: pointer; user-select: none; transition: 0.2s; color: var(--text-m); }
+        .day-container input[type="checkbox"]:checked + .day-btn { background: rgba(92, 124, 250, 0.2); border-color: var(--prim); color: var(--prim); font-weight: bold; }
+
+        .subject-tag { color: var(--prim); font-size: 11px; font-weight: 700; margin-bottom: 5px; text-transform: uppercase; border-bottom: 1px solid var(--bord); display: block; padding-bottom: 5px; margin-top: 10px;}
+        .settings-list { background: var(--bg); padding: 10px; border-radius: 10px; margin-top: 10px; border: 1px solid var(--bord); }
+        .settings-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--bord); font-size: 13px; }
+
+        .toggle-container { display: flex; justify-content: space-between; align-items: center; background: var(--surf-h); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--bord); }
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #555; transition: .3s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--succ); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        @media (max-width: 768px) { .dashboard { grid-template-columns: 1fr; height: auto; } }
+    </style>
+</head>
+<body data-theme="dark">
+
+<div id="loginScreen">
+    <div class="login-card">
+        <h2 style="color: var(--prim); margin-bottom: 8px;">LOGIN</h2>
+        <input type="text" id="rollInput" placeholder="Enter Roll (e.g. T-2052)">
+        <button onclick="handleLogin()">Login</button>
+    </div>
+</div>
+
+<div id="mainApp">
+    <div class="top-nav">
+        <div style="font-weight: 700; color: var(--prim);">DASHBOARD <span id="userRollLabel" style="font-size: 11px; color: var(--text-m); margin-left: 8px;"></span></div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span onclick="toggleTheme()" id="themeIcon" style="cursor:pointer; font-size:20px;">☀️</span>
+            <button class="btn-ghost" onclick="exportDatePDF()" style="background: var(--prim); color: white; border: none;">📄 EXPORT PDF</button>
+            <button class="btn-ghost" style="color: var(--dang);" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="panel">
+            <h2 style="display: flex; justify-content: space-between; align-items: center;">📅 Routine <button onclick="openModal()" class="btn-ghost">⚙️ Manage</button></h2>
+            <div id="routineContainer"></div>
+        </div>
+
+        <div class="panel">
+            <h2>✍️ Smart Workspace</h2>
+            <div style="background: var(--surf-h); padding: 15px; border-radius: 12px; margin-bottom: 20px;">
+                <select id="subSelect" onchange="renderUI()"></select>
+                <textarea id="noteInput" placeholder="Write your notes here..." style="min-height: 120px;"></textarea>
+                <button id="saveBtn" onclick="addNote()">Save to Cloud</button>
+            </div>
+
+            <div style="background: var(--surf-h); padding: 12px; border-radius: 12px; margin-bottom: 15px;">
+                <div style="font-size: 11px; color: var(--text-m); margin-bottom: 8px; font-weight: 600;">NOTES</div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="date" id="searchDate" onchange="renderUI()" style="margin-bottom:0; flex-grow: 1;">
+                    <button class="btn-ghost" onclick="clearSearch()" style="margin-bottom:0; width: auto;">Clear Date</button>
+                </div>
+            </div>
+            <div id="notesContainer"></div>
+        </div>
+    </div>
+</div>
+
+<div id="settingsModal" class="modal">
+    <div class="modal-content">
+        <span style="float: right; cursor: pointer; font-size: 28px;" onclick="closeModal()">&times;</span>
+        <h3>⚙️ Manage Semester</h3>
+        
+        <div class="toggle-container">
+            <span style="font-weight: 600; font-size: 14px;">🔔 Class Reminders</span>
+            <label class="switch">
+                <input type="checkbox" id="reminderToggle" onchange="toggleReminders()">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div style="background: var(--bg); padding: 15px; border-radius: 12px; border: 1px solid var(--bord);">
+            <input type="text" id="newSub" placeholder="Subject Name">
+            <input type="text" id="newTeacher" placeholder="Instructor Name">
+            <div style="display: flex; gap: 10px;"><input type="time" id="newStart" title="Start Time"><input type="time" id="newEnd" title="End Time"></div>
+            
+            <div style="font-size: 12px; color: var(--text-m); margin-bottom: 8px;">Select Days:</div>
+            <div class="day-container">
+                <input type="checkbox" id="dSun" value="Sunday"><label for="dSun" class="day-btn">Sun</label>
+                <input type="checkbox" id="dMon" value="Monday"><label for="dMon" class="day-btn">Mon</label>
+                <input type="checkbox" id="dTue" value="Tuesday"><label for="dTue" class="day-btn">Tue</label>
+                <input type="checkbox" id="dWed" value="Wednesday"><label for="dWed" class="day-btn">Wed</label>
+                <input type="checkbox" id="dThu" value="Thursday"><label for="dThu" class="day-btn">Thu</label>
+                <input type="checkbox" id="dFri" value="Friday"><label for="dFri" class="day-btn">Fri</label>
+                <input type="checkbox" id="dSat" value="Saturday"><label for="dSat" class="day-btn">Sat</label>
+            </div>
+            <button onclick="saveUnifiedClass()">Save to Routine</button>
+        </div>
+
+        <h4 style="margin-top: 25px; color: var(--prim);">📁 Manage Subjects</h4>
+        <div class="settings-list" id="subjectsListUI"></div>
+
+        <h4 style="margin-top: 25px; color: var(--prim);">📅 Weekly Routine</h4>
+        <div id="fullRoutineList"></div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDH6ciRFNeK2oc5Pll2pAInLwaqO0SY234",
+        authDomain: "myroutine-ede8a.firebaseapp.com",
+        projectId: "myroutine-ede8a",
+        storageBucket: "myroutine-ede8a.firebasestorage.app",
+        messagingSenderId: "439462206473",
+        appId: "1:439462206473:web:6ab8330844244a425b2cd8"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let roll = localStorage.getItem('rifat_roll') || null;
+    let userDoc = null;
+    let appData = { subjects: [], routine: {}, notes: [] };
+    let alertsEnabled = localStorage.getItem('alerts_on') === 'true';
+
+    function handleLogin() {
+        const input = document.getElementById('rollInput').value.trim().toUpperCase();
+        if(!input) return;
+        roll = input;
+        localStorage.setItem('rifat_roll', roll);
+        initApp();
+    }
+
+    function logout() { localStorage.removeItem('rifat_roll'); location.reload(); }
+
+    function toggleTheme() {
+        const body = document.body;
+        const next = body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        body.setAttribute('data-theme', next);
+        document.getElementById('themeIcon').innerText = next === 'dark' ? '☀️' : '🌙';
+        localStorage.setItem('theme', next);
+    }
+
+    function initApp() {
+        if(!roll) return;
+        document.getElementById('loginScreen').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        document.getElementById('userRollLabel').innerText = roll;
+        document.getElementById('reminderToggle').checked = alertsEnabled;
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        document.body.setAttribute('data-theme', savedTheme);
+        userDoc = db.collection("college_users").doc("user_" + roll);
+        userDoc.onSnapshot((doc) => {
+            if (doc.exists) { appData = doc.data(); renderUI(); }
+            else { userDoc.set({ subjects: [], routine: {}, notes: [] }); }
+        });
+        startAlarmMonitor();
+    }
+
+    function toggleReminders() {
+        const isChecked = document.getElementById('reminderToggle').checked;
+        if (isChecked && Notification.permission !== 'granted') {
+            Notification.requestPermission().then(p => {
+                if(p !== 'granted') {
+                    document.getElementById('reminderToggle').checked = false;
+                    alert("Permission required!");
+                } else {
+                    alertsEnabled = true;
+                    localStorage.setItem('alerts_on', 'true');
+                }
+            });
+        } else {
+            alertsEnabled = isChecked;
+            localStorage.setItem('alerts_on', isChecked);
+        }
+    }
+
+    async function addNote() {
+        const sub = document.getElementById('subSelect').value;
+        const txt = document.getElementById('noteInput').value.trim();
+        if(!txt || !sub) return;
+        const today = new Date().toISOString().split('T')[0];
+        appData.notes.unshift({ id: Date.now(), subject: sub, text: txt, date: today });
+        document.getElementById('noteInput').value = '';
+        userDoc.update(appData);
+    }
+
+    function deleteNote(id) {
+        if(confirm("Delete note?")) {
+            appData.notes = appData.notes.filter(n => n.id !== id);
+            userDoc.update(appData);
+        }
+    }
+
+    function deleteSubject(subName) {
+        if(confirm(`Delete "${subName}"?`)) {
+            appData.subjects = appData.subjects.filter(s => s !== subName);
+            userDoc.update(appData);
+        }
+    }
+
+    function clearSearch() { document.getElementById('searchDate').value = ''; renderUI(); }
+
+    function renderUI() {
+        const subSelect = document.getElementById('subSelect');
+        const currentVal = subSelect.value;
+        subSelect.innerHTML = appData.subjects.map(s => `<option value="${s}">${s}</option>`).join('');
+        if(currentVal && appData.subjects.includes(currentVal)) subSelect.value = currentVal;
+
+        const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        const classes = appData.routine[todayName] || [];
+        classes.sort((a,b) => a.time.localeCompare(b.time));
+        
+        // FIXED: Removed "Sir:" prefix here
+        document.getElementById('routineContainer').innerHTML = classes.map(c => `
+            <div class="routine-card">
+                <div style="color:var(--warn); font-size:11px; font-weight:700;">${c.time} - ${c.endTime}</div>
+                <div style="font-size:15px; font-weight:600;">${c.subject}</div>
+                <div style="font-size:12px; color:var(--text-m);">${c.teacher || ''}</div>
+            </div>
+        `).join('') || '<p style="text-align:center; color:var(--text-m);">No classes today!</p>';
+
+        let fDate = document.getElementById('searchDate').value;
+        let fSub = subSelect.value; 
+        let dNotes = appData.notes;
+        if (fDate) dNotes = dNotes.filter(n => n.date === fDate);
+        if (fSub) dNotes = dNotes.filter(n => n.subject === fSub);
+
+        const container = document.getElementById('notesContainer');
+        container.innerHTML = '';
+        if (dNotes.length === 0) {
+            container.innerHTML = '<p style="text-align:center; color:var(--text-m); padding:20px;">No notes found.</p>';
+        } else {
+            let grouped = {};
+            dNotes.forEach(n => { if(!grouped[n.subject]) grouped[n.subject] = []; grouped[n.subject].push(n); });
+            for (let sub in grouped) {
+                container.innerHTML += `<span class="subject-tag">${sub}</span>`;
+                grouped[sub].forEach(n => {
+                    let dStr = new Date(n.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                    container.innerHTML += `<div class="note-item"><span class="delete-ico" onclick="deleteNote(${n.id})">✕</span><div style="font-size:10px; color:var(--text-m); margin-bottom:5px;">${dStr}</div><div style="font-size:14px; line-height:1.6;">${n.text}</div></div>`;
+                });
+            }
+        }
+        renderSettingsList();
+    }
+
+    function renderSettingsList() {
+        const subListUI = document.getElementById('subjectsListUI');
+        subListUI.innerHTML = appData.subjects.map(s => `<div class="settings-item"><span>${s}</span><button class="btn-ghost" style="color:var(--dang); padding:4px 8px;" onclick="deleteSubject('${s}')">Delete</button></div>`).join('') || '<div style="text-align:center; font-size:12px; color:var(--text-m);">No subjects added</div>';
+
+        const rList = document.getElementById('fullRoutineList');
+        rList.innerHTML = '';
+        ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].forEach(day => {
+            const items = appData.routine[day] || [];
+            if(items.length) {
+                rList.innerHTML += `<div style="color:var(--prim); font-size:12px; font-weight:700; margin-top:10px;">${day}</div>`;
+                items.forEach((c, idx) => {
+                    rList.innerHTML += `<div style="background:var(--bg); padding:10px; border-radius:8px; margin-top:5px; border:1px solid var(--bord); display:flex; justify-content:space-between;"><span><b>${c.time}</b>: ${c.subject}</span><span onclick="deleteClass('${day}', ${idx})" style="color:var(--dang); cursor:pointer; font-weight:bold;">✕</span></div>`;
+                });
+            }
+        });
+    }
+
+    function exportDatePDF() {
+        const targetDate = document.getElementById('searchDate').value;
+        if (!targetDate) return alert("Select Date first!");
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const notesToExport = appData.notes.filter(n => n.date === targetDate);
+        if (notesToExport.length === 0) return alert("No notes!");
+        let grouped = {};
+        notesToExport.forEach(n => { if(!grouped[n.subject]) grouped[n.subject] = []; grouped[n.subject].push(n); });
+        const formattedDate = new Date(targetDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+        doc.setFontSize(22); doc.text("MyRoutine Notes", 10, 20);
+        let y = 45;
+        for (let subName in grouped) {
+            doc.setFontSize(14); doc.text(`Subject: ${subName}`, 10, y); y += 10;
+            grouped[subName].forEach(n => {
+                const lines = doc.splitTextToSize(`• ${n.text}`, 180);
+                doc.text(lines, 10, y); y += (lines.length * 7) + 8;
+            });
+            y += 5;
+        }
+        doc.save(`Notes_${formattedDate}.pdf`);
+    }
+
+    function saveUnifiedClass() {
+        const sub = document.getElementById('newSub').value.trim();
+        const teacher = document.getElementById('newTeacher').value.trim();
+        const start = document.getElementById('newStart').value;
+        const end = document.getElementById('newEnd').value;
+        const days = Array.from(document.querySelectorAll('.day-container input:checked')).map(i => i.value);
+        if(!sub || !start || days.length === 0) return alert("Fill fields!");
+        if(!appData.subjects.includes(sub)) appData.subjects.push(sub);
+        days.forEach(day => {
+            if(!appData.routine[day]) appData.routine[day] = [];
+            appData.routine[day].push({ time: start, endTime: end, subject: sub, teacher: teacher, alerted: false });
+        });
+        userDoc.update(appData); 
+        alert("Added!"); 
+        document.querySelectorAll('.day-container input').forEach(i => i.checked = false);
+    }
+
+    function deleteClass(day, idx) { appData.routine[day].splice(idx, 1); userDoc.update(appData); }
+    function openModal() { document.getElementById('settingsModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('settingsModal').style.display = 'none'; }
+    
+    function startAlarmMonitor() {
+        setInterval(() => {
+            if (!alertsEnabled) return;
+            const now = new Date();
+            const timeNow = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+            const dayNow = now.toLocaleDateString('en-US', { weekday: 'long' });
+            if(appData.routine[dayNow]) {
+                appData.routine[dayNow].forEach(c => {
+                    if(c.time === timeNow && !c.alerted) {
+                        if (Notification.permission === "granted") new Notification("MyRoutine", { body: `${c.subject} starting.` });
+                        new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3').play();
+                        alert(`⏰ START: ${c.subject}`); c.alerted = true;
+                    }
+                });
+            }
+        }, 30000);
+    }
+    if(roll) initApp();
+</script>
+
+</body>
+</html>
